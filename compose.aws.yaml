@@ -15,18 +15,27 @@ services:
       retries: 20
     restart: unless-stopped
   api:
-    build: ./backend
+    image: ${API_IMAGE:?Configure API_IMAGE com a imagem da API no Docker Hub}
     environment:
       SPRING_PROFILES_ACTIVE: local
       SERVER_ADDRESS: 0.0.0.0
       SPRING_DATASOURCE_URL: jdbc:postgresql://banco:5432/avaliacoes
       SPRING_DATASOURCE_USERNAME: avaliacoes
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Configure DB_PASSWORD no arquivo .env da EC2}
-    ports:
-      - "127.0.0.1:8087:8080"
     depends_on:
       banco:
         condition: service_healthy
+    restart: unless-stopped
+  acesso:
+    image: nginx:1.27-alpine
+    environment:
+      ALLOWED_CLIENT_IP: ${ALLOWED_CLIENT_IP:?Configure ALLOWED_CLIENT_IP no arquivo .env da EC2}
+    ports:
+      - "0.0.0.0:8087:8080"
+    volumes:
+      - ./deploy/nginx.aws.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      - api
     restart: unless-stopped
 volumes:
   dados_aws:

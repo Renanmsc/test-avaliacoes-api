@@ -33,9 +33,26 @@ jobs:
       - name: Testar front-end
         working-directory: frontend
         run: npm test
-  deploy:
+  imagem:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Entrar no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Construir e enviar imagem da API
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ vars.DOCKERHUB_USERNAME }}/avaliacoes-api:${{ github.sha }}
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: imagem
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,9 +70,16 @@ jobs:
         env:
           SSH_HOST: ${{ secrets.HOST_TEST }}
           SSH_USER: ${{ vars.SERVER_USER }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           test -n "$SSH_HOST" && test -n "$SSH_USER"
-          tar --exclude=target --exclude='*.log' -czf /tmp/avaliacoes.tar.gz backend compose.aws.yaml
+          test -n "$DOCKERHUB_TOKEN"
+          [[ "$DOCKERHUB_USERNAME" =~ ^[a-z0-9][a-z0-9_.-]*$ ]]
+          [[ "$COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]
+          IMAGE_REF="${DOCKERHUB_USERNAME}/avaliacoes-api:${COMMIT_SHA}"
+          tar -czf /tmp/avaliacoes.tar.gz deploy compose.aws.yaml
           ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'mkdir -p ~/apps/avaliacoes-estudo && test -f ~/apps/avaliacoes-estudo/.env'
           scp -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes /tmp/avaliacoes.tar.gz "$SSH_USER@$SSH_HOST:~/apps/avaliacoes-estudo/release.tar.gz"
-          ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'cd ~/apps/avaliacoes-estudo && tar -xzf release.tar.gz && rm release.tar.gz && docker compose -f compose.aws.yaml up -d --build'
+          printf '%s' "$DOCKERHUB_TOKEN" | ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" "set -eu; export DOCKER_CONFIG=\$(mktemp -d); trap 'rm -rf \"\$DOCKER_CONFIG\"' EXIT; docker login --username '$DOCKERHUB_USERNAME' --password-stdin >/dev/null; cd ~/apps/avaliacoes-estudo; tar -xzf release.tar.gz; rm release.tar.gz; API_IMAGE='$IMAGE_REF' docker compose -f compose.aws.yaml up -d --pull always --no-build"
