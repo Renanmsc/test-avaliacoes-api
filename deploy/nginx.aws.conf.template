@@ -1,8 +1,5 @@
 server {
     listen 8080;
-    allow ${ALLOWED_CLIENT_IP};
-    deny all;
-
     location / {
         proxy_pass http://api:8080;
     }

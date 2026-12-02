@@ -45,6 +45,18 @@ class LocalApiIntegrationTest {
         assertThat(repository.count()).isZero();
     }
 
+    @Test void allowsBrowserPreflightAndRequestsFromAnotherOrigin() throws Exception {
+        mvc.perform(options("/api/avaliacoes")
+                .header("Origin", "https://front.example")
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "content-type"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Access-Control-Allow-Origin", "*"));
+        mvc.perform(get("/api/avaliacoes").header("Origin", "https://front.example"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Access-Control-Allow-Origin", "*"));
+    }
+
     @Test void doesNotCreateAuth0BeansAndUsesLoopback() {
         assertThat(context.getBeanNamesForType(JwtDecoder.class)).isEmpty();
         assertThat(context.getBeanNamesForType(WebSecurityConfig.class)).isEmpty();
