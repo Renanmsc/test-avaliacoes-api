@@ -31,7 +31,7 @@ services:
     environment:
       ALLOWED_CLIENT_IP: ${ALLOWED_CLIENT_IP:?Configure ALLOWED_CLIENT_IP no arquivo .env da EC2}
     ports:
-      - "0.0.0.0:8087:8080"
+      - "0.0.0.0:8080:8080"
     volumes:
       - ./deploy/nginx.aws.conf.template:/etc/nginx/templates/default.conf.template:ro
     depends_on:
