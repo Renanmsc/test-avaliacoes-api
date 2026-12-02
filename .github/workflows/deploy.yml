@@ -34,7 +34,7 @@ jobs:
         working-directory: frontend
         run: npm test
   imagem:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: testes
     runs-on: ubuntu-latest
     steps:
@@ -51,7 +51,7 @@ jobs:
           push: true
           tags: ${{ vars.DOCKERHUB_USERNAME }}/avaliacoes-api:${{ github.sha }}
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: imagem
     runs-on: ubuntu-latest
     steps:
