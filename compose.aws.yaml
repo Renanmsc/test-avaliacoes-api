@@ -1,0 +1,32 @@
+name: avaliacoes-aws
+services:
+  banco:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: avaliacoes
+      POSTGRES_USER: avaliacoes
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Configure DB_PASSWORD no arquivo .env da EC2}
+    volumes:
+      - dados_aws:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U avaliacoes -d avaliacoes"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  api:
+    build: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SERVER_ADDRESS: 0.0.0.0
+      SPRING_DATASOURCE_URL: jdbc:postgresql://banco:5432/avaliacoes
+      SPRING_DATASOURCE_USERNAME: avaliacoes
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Configure DB_PASSWORD no arquivo .env da EC2}
+    ports:
+      - "127.0.0.1:8087:8080"
+    depends_on:
+      banco:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  dados_aws:

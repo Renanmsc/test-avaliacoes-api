@@ -1,0 +1,61 @@
+name: Testar e implantar Avaliacoes
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: avaliacoes-aws
+  cancel-in-progress: false
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Testar API
+        working-directory: backend
+        run: mvn -B test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependencias do front-end
+        working-directory: frontend
+        run: npm ci
+      - name: Testar front-end
+        working-directory: frontend
+        run: npm test
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar SSH
+        env:
+          SSH_KEY: ${{ secrets.KEY_TEST }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          test -n "$SSH_KEY" && test -n "$SSH_KNOWN_HOSTS"
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Atualizar API e banco na EC2
+        env:
+          SSH_HOST: ${{ secrets.HOST_TEST }}
+          SSH_USER: ${{ vars.SERVER_USER }}
+        run: |
+          test -n "$SSH_HOST" && test -n "$SSH_USER"
+          tar --exclude=target --exclude='*.log' -czf /tmp/avaliacoes.tar.gz backend compose.aws.yaml
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'mkdir -p ~/apps/avaliacoes-estudo && test -f ~/apps/avaliacoes-estudo/.env'
+          scp -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes /tmp/avaliacoes.tar.gz "$SSH_USER@$SSH_HOST:~/apps/avaliacoes-estudo/release.tar.gz"
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'cd ~/apps/avaliacoes-estudo && tar -xzf release.tar.gz && rm release.tar.gz && docker compose -f compose.aws.yaml up -d --build'
